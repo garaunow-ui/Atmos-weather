@@ -3,7 +3,6 @@ name: Build Atmos APK
 on:
   push:
     branches: [ main, master ]
-  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -12,6 +11,20 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Cari project (ekstrak zip otomatis kalau perlu)
+        run: |
+          ROOT=.
+          if [ ! -f settings.gradle.kts ]; then
+            ZIP=$(find . -name '*.zip' -not -path './.git/*' | head -n 1)
+            if [ -z "$ZIP" ]; then echo "File zip tidak ditemukan di repo"; exit 1; fi
+            echo "Ekstrak: $ZIP"
+            rm -rf "$RUNNER_TEMP/src" && mkdir -p "$RUNNER_TEMP/src"
+            unzip -q "$ZIP" -d "$RUNNER_TEMP/src"
+            ROOT=$(dirname "$(find "$RUNNER_TEMP/src" -name settings.gradle.kts | head -n 1)")
+          fi
+          echo "ROOT=$ROOT" >> "$GITHUB_ENV"
+          echo "Project root: $ROOT"
 
       - name: Setup JDK 17
         uses: actions/setup-java@v4
@@ -25,11 +38,11 @@ jobs:
           gradle-version: 8.9
 
       - name: Build debug APK
-        run: gradle :app:assembleDebug --stacktrace
+        run: gradle -p "$ROOT" :app:assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Atmos-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: ${{ env.ROOT }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
